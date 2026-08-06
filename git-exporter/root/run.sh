@@ -195,7 +195,7 @@ function rsync_with_stats {
 function export_ha_config {
     bashio::log.info 'Exporting Home Assistant config...'
     mapfile -t excludes < <(bashio::config 'exclude')
-    excludes=("secrets.yaml" ".storage" ".cloud" "esphome/" ".uuid" "node-red/" "${excludes[@]}")
+    excludes=("secrets.yaml" ".storage" ".cloud" "esphome/" ".uuid" "node-red/" ".git" "${excludes[@]}")
     exclude_args=()
     for e in "${excludes[@]}"; do exclude_args+=("--exclude=$e"); done
     rsync_with_stats "Home Assistant config" \
@@ -223,7 +223,7 @@ function export_lovelace {
 function export_esphome {
     bashio::log.info 'Exporting ESPHome config...'
     mapfile -t excludes < <(bashio::config 'exclude')
-    excludes=("secrets.yaml" "${excludes[@]}")
+    excludes=("secrets.yaml" ".git" "${excludes[@]}")
     exclude_args=()
     for e in "${excludes[@]}"; do exclude_args+=("--exclude=$e"); done
     rsync_with_stats "ESPHome" \
@@ -296,6 +296,21 @@ function redact_ips {
 # ----------------------------
 # Cleanup & Permission Normalization
 # ----------------------------
+function remove_embedded_git_dirs {
+    # If a source folder (e.g. /config) is itself a git repo or submodule, rsync's
+    # own .git exclude only stops *future* copies - it won't clean up a .git
+    # already copied in by an older version of this addon. An embedded .git here
+    # would make git treat that folder as a submodule (gitlink) instead of tracking
+    # its actual files, so strip any nested .git entries before staging changes.
+    local found
+    found=$(find "$local_repository" -mindepth 2 -name '.git' -print)
+    if [ -n "$found" ]; then
+        bashio::log.info "Removing embedded .git entries found in previous exports:"
+        while IFS= read -r p; do bashio::log.info "  ${p}"; done <<< "$found"
+        find "$local_repository" -mindepth 2 -name '.git' -exec rm -rf {} +
+    fi
+}
+
 function cleanup_repo_files {
     bashio::log.info "Normalising file permissions..."
     # Exclude .git to avoid corrupting git's internal file permissions
@@ -357,6 +372,7 @@ if [ "$(bashio::config 'dry_run')" == 'true' ]; then
     git status
 else
     [ "$(bashio::config 'check.redact_ips')" == 'true' ] && redact_ips
+    remove_embedded_git_dirs
     cleanup_repo_files
 
     git add .
