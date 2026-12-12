@@ -10,6 +10,8 @@ startup: once
 boot: manual
 init: false
 hassio_api: true
+# notify_ha calls the Home Assistant API (supervisor/core/api).
+homeassistant_api: true
 # manager role is required for bashio::addons.installed and bashio::addon.options
 # used by export.addons. If you disable that export, default role would suffice.
 hassio_role: manager

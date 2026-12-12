@@ -76,5 +76,6 @@ If the deploy workflow fails (e.g. due to a pre-existing version bump causing "n
 - Multi-arch: `amd64` and `aarch64`
 - Base image defined in `git-exporter/build.yaml`
 - Runs as a `startup: once` addon (runs once and exits; HA handles scheduling)
+- Requires `homeassistant_api: true` for the failure notifications (`notify_ha` calls `http://supervisor/core/api`; without it every call gets 401)
 - Requires `hassio_role: manager` for `bashio::addons.installed` (used by addon export). This shows as Rating: 4/6 in the HA UI — expected.
 - Maps `/config` (read-only) and `/addon_configs` (read-only)
