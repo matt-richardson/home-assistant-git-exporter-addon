@@ -198,9 +198,12 @@ function export_ha_config {
     excludes=("secrets.yaml" ".storage" ".cloud" "esphome/" ".uuid" "node-red/" ".git" "${excludes[@]}")
     exclude_args=()
     for e in "${excludes[@]}"; do exclude_args+=("--exclude=$e"); done
+    # No .gitignore filter here. HA's usual .gitignore ignores everything ('*') and re-includes
+    # with '!*.yaml', but rsync has no '!' negation, so the filter excluded every file. git
+    # applies the same .gitignore (copied into the repo) at 'git add', where '!' works.
     rsync_with_stats "Home Assistant config" \
         -a --compress --delete --checksum --prune-empty-dirs \
-        --include='.gitignore' --filter=':- .gitignore' "${exclude_args[@]}" /config/ "${local_repository}/config/"
+        "${exclude_args[@]}" /config/ "${local_repository}/config/"
     [ -f /config/secrets.yaml ] && sed 's/^\([^:#][^:]*\):.*$/\1: ""/g' /config/secrets.yaml > "${local_repository}/config/secrets.yaml"
     chmod 644 -R "${local_repository}/config"
 }

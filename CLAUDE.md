@@ -22,6 +22,7 @@ The deploy workflow bumps the version automatically. If you change it locally, t
 1. Make changes and push to `main`
 2. A draft GitHub release is automatically created by the `addon-main-push.yaml` workflow (uses Release Drafter)
 3. Update the draft release notes and publish it via the GitHub API:
+
    ```bash
    # Get the draft release ID
    gh api repos/matt-richardson/home-assistant-git-exporter-addon/releases --jq '.[] | select(.draft == true) | {id, tag_name}'
@@ -31,6 +32,7 @@ The deploy workflow bumps the version automatically. If you change it locally, t
      --field draft=false \
      --field body="## What's Changed\n\n* ..."
    ```
+
 4. Publishing the release triggers `addon-deploy.yaml`, which:
    - Bumps the version in `config.yaml` and commits it to `main`
    - Builds Docker images for `amd64` and `aarch64` using `podman`
@@ -50,6 +52,7 @@ If the deploy workflow fails (e.g. due to a pre-existing version bump causing "n
 
 1. Revert `config.yaml` version back to the previous release version and push
 2. Re-trigger the workflow:
+
    ```bash
    gh api --method POST repos/matt-richardson/home-assistant-git-exporter-addon/actions/workflows/addon-deploy.yaml/dispatches \
      --input - <<'EOF'
@@ -60,6 +63,7 @@ If the deploy workflow fails (e.g. due to a pre-existing version bump causing "n
 ## CI
 
 `addon-ci.yaml` runs on every push to `main` and on PRs:
+
 - Home Assistant addon linter
 - Hadolint (Dockerfile linting)
 - ShellCheck (bash linting)
