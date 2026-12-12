@@ -185,6 +185,9 @@ function log_git_changes {
     fi
 }
 
+# Steps that mirror a folder use --delete --delete-excluded: plain --delete never removes a file
+# that matches an exclude, so a file exported before its exclude existed would stay in the repo
+# for good. (The config step instead empties its folder before copying.)
 function rsync_with_stats {
     local label="$1" dest="${*: -1}"; shift
     rsync --no-perms "$@" > /dev/null
@@ -226,7 +229,7 @@ function export_lovelace {
     find /config/.storage -name "lovelace*" -printf '%f\n' | xargs -I % cp /config/.storage/% /tmp/lovelace/%.json || true
     /utils/jsonToYaml.py '/tmp/lovelace/' 'data'
     rsync_with_stats "Lovelace" \
-        -a --compress --delete --checksum --prune-empty-dirs \
+        -a --compress --delete --delete-excluded --checksum --prune-empty-dirs \
         --include='*.yaml' --exclude='*' /tmp/lovelace/ "${local_repository}/lovelace"
     rm -rf '/tmp/lovelace'
     chmod 644 -R "${local_repository}/lovelace"
@@ -239,10 +242,14 @@ function export_esphome {
     excludes=("secrets.yaml" ".git" "${excludes[@]}")
     exclude_args=()
     for e in "${excludes[@]}"; do exclude_args+=("--exclude=$e"); done
+    # rsync applies the first rule that matches, so the order matters: the excludes and ESPHome's
+    # .gitignore come before --include='*/', or ignored folders (.git, .esphome/ build output) would
+    # still be copied; the final --exclude='*' keeps it to YAML, .disabled files and .gitignore.
     rsync_with_stats "ESPHome" \
-        -a --compress --delete --checksum --prune-empty-dirs \
-        --include='*/' --include='.gitignore' --filter=':- .gitignore' --include='*.yaml' --include='*.disabled' \
-        "${exclude_args[@]}" /config/esphome/ "${local_repository}/esphome/"
+        -a --compress --delete --delete-excluded --checksum --prune-empty-dirs \
+        "${exclude_args[@]}" --filter=':- .gitignore' \
+        --include='*/' --include='.gitignore' --include='*.yaml' --include='*.disabled' --exclude='*' \
+        /config/esphome/ "${local_repository}/esphome/"
     [ -f /config/esphome/secrets.yaml ] && sed 's/^\([^:#][^:]*\):.*$/\1: ""/g' /config/esphome/secrets.yaml > "${local_repository}/esphome/secrets.yaml"
     chmod 644 -R "${local_repository}/esphome"
 }
@@ -275,7 +282,7 @@ function export_addon_configs {
     bashio::log.info "Exporting addon configs..."
     mkdir -p "${local_repository}/addons_config"
     rsync_with_stats "Addon configs" \
-        -a --delete --filter='- .git/' /addon_configs/ "${local_repository}/addons_config/"
+        -a --delete --delete-excluded --filter='- .git/' /addon_configs/ "${local_repository}/addons_config/"
     chmod 644 -R "${local_repository}/addons_config"
 }
 
@@ -283,7 +290,7 @@ function export_addon_configs {
 function export_node_red {
     bashio::log.info 'Exporting Node-RED flows...'
     rsync_with_stats "Node-RED" \
-        -a --compress --delete --checksum --prune-empty-dirs \
+        -a --compress --delete --delete-excluded --checksum --prune-empty-dirs \
         --exclude='flows_cred.json' --exclude='*.backup' --include='flows.json' --include='settings.js' --exclude='*' \
         /config/node-red/ "${local_repository}/node-red"
     chmod 644 -R "${local_repository}/node-red"
