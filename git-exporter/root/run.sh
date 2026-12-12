@@ -198,12 +198,22 @@ function export_ha_config {
     excludes=("secrets.yaml" ".storage" ".cloud" "esphome/" ".uuid" "node-red/" ".git" "${excludes[@]}")
     exclude_args=()
     for e in "${excludes[@]}"; do exclude_args+=("--exclude=$e"); done
-    # No .gitignore filter here. HA's usual .gitignore ignores everything ('*') and re-includes
-    # with '!*.yaml', but rsync has no '!' negation, so the filter excluded every file. git
-    # applies the same .gitignore (copied into the repo) at 'git add', where '!' works.
+    # Let git choose the files. HA's usual .gitignore ignores everything ('*') and re-includes
+    # with '!*.yaml'; rsync has no '!' negation, so an rsync .gitignore filter excludes every
+    # file, and copying everything pulls in large ignored data (databases, GTFS feeds,
+    # custom_components). git applies .gitignore properly and doesn't descend into ignored
+    # directories, so list what it would add, using a throwaway git dir, and copy only that.
+    local scan_dir=/tmp/ha-config-scan.git file_list=/tmp/ha-config-files
+    rm -rf "$scan_dir" && git init -q --bare "$scan_dir"
+    git --git-dir="$scan_dir" --work-tree=/config ls-files --others --exclude-standard -z > "$file_list"
+    rm -rf "$scan_dir"
+    # Start from an empty folder so files removed from /config (and anything copied by an
+    # earlier version) disappear; git compares content, so unchanged files show no change.
+    rm -rf "${local_repository:?}/config" && mkdir -p "${local_repository}/config"
     rsync_with_stats "Home Assistant config" \
-        -a --compress --delete --checksum --prune-empty-dirs \
+        -a --from0 --files-from="$file_list" \
         "${exclude_args[@]}" /config/ "${local_repository}/config/"
+    rm -f "$file_list"
     [ -f /config/secrets.yaml ] && sed 's/^\([^:#][^:]*\):.*$/\1: ""/g' /config/secrets.yaml > "${local_repository}/config/secrets.yaml"
     chmod 644 -R "${local_repository}/config"
 }
